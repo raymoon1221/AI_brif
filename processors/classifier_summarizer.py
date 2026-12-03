@@ -93,9 +93,14 @@ def _build_prompt(item: Item, cfg: Config, is_korea: bool = False) -> str:
         f"{rules}"
         "2) 두 트랙 중 하나로 분류(애매하면 더 적합한 쪽으로 강제):\n"
         f"   - FRONTIER(배움): 새 모델·기술·원리 등 '어떻게 되는지 배우는' 내용. (힌트: {f_kw})\n"
-        f"   - TREND(활용): 제품·서비스·시장·업무 등 '바로 써먹거나 흐름을 아는' 내용. (힌트: {t_kw})\n\n"
+        f"   - TREND(활용): 제품·서비스·시장·업무 등 '바로 써먹거나 흐름을 아는' 내용. (힌트: {t_kw})\n"
+        "3) 독자 판정(audience):\n"
+        "   - RESEARCH: 논문 세부 기법·수식·학술 벤치마크처럼 연구자만 의미 있고, 일반 직장인이 "
+        "써먹거나 흐름 파악에 쓸 수 없는 내용.\n"
+        "   - GENERAL: 그 외(새 모델·제품 출시, 업무 활용, 업계 흐름 등). 애매하면 GENERAL.\n\n"
         "아래 JSON 형식만 출력(코드펜스/설명 금지):\n"
-        '{"summary": "쉬운 한국어 2~3문장", "track": "FRONTIER 또는 TREND"}'
+        '{"summary": "쉬운 한국어 2~3문장", "track": "FRONTIER 또는 TREND", '
+        '"audience": "GENERAL 또는 RESEARCH"}'
     )
 
 
@@ -106,6 +111,7 @@ def summarize_text_with_claude(item: Item, model: str, api_key: str, cfg: Config
     msg = client.messages.create(
         model=model,
         max_tokens=700,
+        thinking={"type": "disabled"},   # 요약엔 사고 과정 불필요 — 출력 토큰(비용) 절약
         messages=[{"role": "user", "content": _build_prompt(item, cfg, is_korea)}],
     )
     text = "".join(getattr(b, "text", "") for b in msg.content)
@@ -118,6 +124,7 @@ def summarize_text_with_claude(item: Item, model: str, api_key: str, cfg: Config
     # 국내 소스는 지역 기반으로 KOREA 트랙 고정. 그 외는 배움/활용 분류.
     item.track = KOREA if is_korea else _coerce_track(data.get("track"), item, cfg)
     item.meta["summarized_by"] = "claude"
+    item.meta["audience"] = str(data.get("audience") or "GENERAL").upper()
     return item
 
 
@@ -135,6 +142,7 @@ def summarize_text_with_gemini(item: Item, model: str, api_key: str, cfg: Config
     item.summary = summary
     item.track = KOREA if is_korea else _coerce_track(data.get("track"), item, cfg)
     item.meta["summarized_by"] = "gemini-text"
+    item.meta["audience"] = str(data.get("audience") or "GENERAL").upper()
     return item
 
 
@@ -243,6 +251,14 @@ def process(items: list[Item], cfg: Config) -> list[Item]:
             it.track = KOREA if it.meta.get("region") == "kr" else keyword_classify(it, cfg)
         if not (it.summary or "").strip():
             it.summary = f"(요약 없음) {it.title}"
+
+    # 연구자 전용(논문 세부·수식 등) 콘텐츠 제외 — 설정 classifier.drop_research(기본 true)
+    if (cfg.get("classifier", {}) or {}).get("drop_research", True):
+        research = [it for it in out if it.meta.get("audience") == "RESEARCH"]
+        if research:
+            out = [it for it in out if it.meta.get("audience") != "RESEARCH"]
+            log.info("연구자 전용 콘텐츠 %d건 제외: %s", len(research),
+                     " / ".join(it.title[:30] for it in research[:5]))
 
     threshold = float((cfg.get("classifier", {}) or {}).get("dedup_title_threshold", 0.72))
     deduped = dedup_cross(out, threshold)

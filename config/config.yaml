@@ -34,7 +34,7 @@ text_sources:
 
   # arXiv: 최신 논문. categories 의 각 분류에서 max_results 만큼 가져온다.
   arxiv:
-    enabled: true
+    enabled: false           # 논문 원문이라 일반 활용도가 낮아 끔(연구실급 콘텐츠 과다)
     categories: ["cs.AI", "cs.CL", "cs.LG"]
     max_results: 15          # 분류당 최대 가져올 논문 수
     lookback_hours: 48       # 이 시간 이내 등록분만
@@ -42,8 +42,8 @@ text_sources:
   # Hacker News(Algolia API): 키워드로 검색, 점수 임계 이상만.
   hackernews:
     enabled: true
-    keywords: ["LLM", "GPT", "Claude", "Gemini", "AI agent", "transformer", "diffusion"]
-    min_points: 50           # 이 점수 이상 스토리만
+    keywords: ["ChatGPT", "Claude", "Gemini", "AI agent", "AI tool", "Cursor", "Copilot", "LLM"]
+    min_points: 100          # 이 점수 이상 스토리만(화제성 높은 것만)
     lookback_hours: 48
 
 # ---------------------------------------------------------------------
@@ -52,12 +52,7 @@ text_sources:
 video_sources:
   # 채널은 channel_id(UC...) 로 지정. trust 는 큐레이션 신뢰도(1~5, 랭킹 가중치).
   channels:
-    - name: "Two Minute Papers"
-      channel_id: "UCbfYPyITQ-7l4upoX8nvctg"
-      trust: 5
-    - name: "Yannic Kilcher"
-      channel_id: "UCZHmQk67mSJgfCCTn7xBfew"
-      trust: 5
+    # (제외) Two Minute Papers, Yannic Kilcher — 논문 해설 위주라 연구실급 콘텐츠 과다
     - name: "AI Explained"
       channel_id: "UCNJ1Ymd5yFuUPtn21xtRbbw"
       trust: 4
@@ -73,8 +68,8 @@ video_sources:
   lookback_hours: 36          # 이 시간 이내 신규 업로드만 탐지
   # 예산 초과 선별 시 제목/설명 적합도 가산 키워드(당일 영상은 인기지표 대신 이걸로 판단)
   relevance_keywords:
-    ["new model", "release", "benchmark", "architecture", "paper", "SOTA",
-     "GPT", "Claude", "Gemini", "Llama", "open source", "agent", "reasoning"]
+    ["new model", "release", "launch", "tutorial", "how to", "workflow", "use case",
+     "GPT", "ChatGPT", "Claude", "Gemini", "agent", "tool"]
 
 # ---------------------------------------------------------------------
 # 3) 분류·요약 (classifier-summarizer)
@@ -83,6 +78,8 @@ classifier:
   # 요약의 영어 약자 괄호 풀이 수준:
   #   none = 풀이 안 붙임(가장 깔끔) / rare = 낯선 약자만(추천) / all = 모든 약자(초보 공유용)
   gloss_level: rare
+  # 연구자 전용(논문 세부·수식·학술 벤치마크) 콘텐츠를 AI가 판정해 제외
+  drop_research: true
   # 두 트랙 분류 키워드(애매할 때의 폴백 규칙 + Claude 프롬프트 힌트).
   frontier_keywords:    # 배움: 원리를 배워야 하는 기술
     ["architecture", "model", "paper", "benchmark", "training", "fine-tuning",
@@ -112,7 +109,7 @@ delivery:
   html_max_items:
     TREND: 8       # 활용
     KOREA: 8       # 국내 트렌드
-    FRONTIER: 8    # 배움(가짓수 축소 — 최신·핵심 위주)
+    FRONTIER: 3    # 배움(핵심 3건만 — 연구실급 비중 축소)
   max_items_per_track: 5        # (text 모드) 트랙별 최대 항목 수(초과분은 "…외 N건" 으로 말줄임)
   # 카카오 기본 "텍스트" 템플릿의 text 길이 한도는 정확히 200자(공식 문서 확인).
   # 200자에선 항목 1개 ≈ 메시지 1개. 알림을 줄이려면 max_items_per_track 을 낮추고,
@@ -128,9 +125,10 @@ delivery:
 models:
   # 텍스트 요약 제공자: gemini(기본, 무료 티어라 사실상 0원) | claude
   #   - gemini 로 두면 ANTHROPIC_API_KEY 가 아예 필요 없다(키 하나로 텍스트+영상 통합).
-  text_provider: gemini
-  claude: "claude-sonnet-4-6"     # (text_provider=claude 일 때만) 필요시 claude-haiku-4-5 로 비용↓
-  gemini: "gemini-2.5-flash"      # 텍스트 요약(text_provider=gemini) + 유튜브 영상 분석 공용
+  # 2026-12: Gemini 선불 크레딧 소진(402)으로 텍스트는 Claude Haiku 5.5 로 전환(월 1달러 미만 추정)
+  text_provider: claude
+  claude: "claude-haiku-5-5"      # $0.10/$0.50 per 1M (프롬프트 10만 토큰 이하)
+  gemini: "gemini-2.5-flash-lite" # 유튜브 영상 분석(+ text_provider=gemini 일 때 텍스트) — 최저가 Flash
 
 # ---------------------------------------------------------------------
 # 6) 경로(상태 파일) — 보통 그대로 둔다.
