@@ -4,7 +4,7 @@ name: AI_brief daily digest
 # 예) 23:00 UTC = 08:00 KST(UTC+9).
 on:
   schedule:
-    - cron: "0 23 * * *"
+    - cron: "41 22 * * *"   # 07:41 KST — 정각은 GitHub 스케줄 지연이 심해 비정시로
   workflow_dispatch:
     inputs:
       dry_run:
@@ -83,11 +83,41 @@ jobs:
           publish_dir: ./public
           keep_files: true
 
+      # 카카오 토큰 복원: 지난 실행이 회전·저장한 토큰을 kakao-state 브랜치에서 꺼내 복호화.
+      # (정적 Secret 만 쓰면 카카오가 refresh token 을 회전하는 순간 영구 실패 — KOE322)
+      - name: Restore Kakao token (encrypted)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          KAKAO_STATE_KEY: ${{ secrets.KAKAO_STATE_KEY }}
+        run: |
+          if git fetch -q --depth=1 origin kakao-state:refs/remotes/origin/kakao-state 2>/dev/null; then
+            git show origin/kakao-state:kakao_token.enc > state/kakao_token.enc
+          fi
+          python scripts/token_vault.py decrypt
+
       - name: Notify (send Kakao link, mark seen)
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         env:
           DRY_RUN: "false"
         run: python main.py --stage notify
+
+      # 카카오 토큰 저장: 회전됐을 수 있는 토큰을 암호화해 kakao-state 브랜치에 보관(평문은 삭제).
+      - name: Save Kakao token (encrypted)
+        if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          KAKAO_STATE_KEY: ${{ secrets.KAKAO_STATE_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/token_vault.py encrypt
+          if [ -f state/kakao_token.enc ]; then
+            d=$(mktemp -d); cp state/kakao_token.enc "$d/"; cd "$d"
+            git init -q -b kakao-state
+            git add kakao_token.enc
+            git -c user.name=ai-brief-bot -c user.email=ai-brief-bot@users.noreply.github.com commit -qm "kakao token state"
+            git push -fq "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" kakao-state
+            cd - >/dev/null
+          fi
+          rm -f state/kakao_token.json state/kakao_token.enc
 
       - name: Upload preview artifact
         if: always()

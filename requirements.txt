@@ -2,6 +2,7 @@
 PyYAML>=6.0            # config.yaml 로드
 requests>=2.31         # HTTP(카카오 API, HN API 등)
 feedparser>=6.0        # RSS / arXiv Atom / YouTube 채널 피드 파싱
+cryptography>=42       # 카카오 토큰 상태 암호화 보관(scripts/token_vault.py)
 
 # --- LLM SDK ---
 anthropic>=0.40        # 텍스트 요약·분류 (Claude)
